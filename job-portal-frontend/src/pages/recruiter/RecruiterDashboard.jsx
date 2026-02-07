@@ -1,0 +1,86 @@
+import React from 'react';
+import { PlusCircle, Briefcase, Users, TrendingUp } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import JobCard from '../../components/JobCard';
+import { mockJobs } from '../../utils/mockData';
+
+const RecruiterDashboard = () => {
+  const navigate = useNavigate();
+  const postedJobs = mockJobs.slice(0, 4); // Mock: First 4 jobs are by this recruiter
+  const totalApplicants = postedJobs.reduce((sum, job) => sum + job.applicants, 0);
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between mb-8">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">Recruiter Dashboard</h1>
+            <p className="text-gray-600">Manage your job postings and applicants</p>
+          </div>
+          <button onClick={() => navigate('/recruiter/post-job')} className="btn-primary flex items-center gap-2">
+            <PlusCircle size={20} />
+            Post New Job
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 mb-1">Active Jobs</p>
+                <p className="text-3xl font-bold text-gray-900">{postedJobs.length}</p>
+              </div>
+              <div className="w-12 h-12 bg-primary-100 rounded-lg flex items-center justify-center">
+                <Briefcase className="text-primary-600" size={24} />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 mb-1">Total Applicants</p>
+                <p className="text-3xl font-bold text-primary-600">{totalApplicants}</p>
+              </div>
+              <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                <Users className="text-blue-600" size={24} />
+              </div>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-gray-600 mb-1">Avg per Job</p>
+                <p className="text-3xl font-bold text-green-600">{Math.round(totalApplicants / postedJobs.length)}</p>
+              </div>
+              <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
+                <TrendingUp className="text-green-600" size={24} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-6">
+          <h2 className="text-xl font-bold text-gray-900 mb-6">Your Posted Jobs</h2>
+          {postedJobs.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {postedJobs.map((job) => (
+                <JobCard key={job.id} job={job} showApplicants={true} />
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-12">
+              <Briefcase className="mx-auto text-gray-400 mb-4" size={48} />
+              <h3 className="text-xl font-semibold text-gray-900 mb-2">No jobs posted yet</h3>
+              <p className="text-gray-600 mb-6">Post your first job to start receiving applications</p>
+              <button onClick={() => navigate('/recruiter/post-job')} className="btn-primary">Post a Job</button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RecruiterDashboard;
