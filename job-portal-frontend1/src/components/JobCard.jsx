@@ -13,6 +13,9 @@ const JobCard = ({ job, showApplicants = false }) => {
     navigate(`/recruiter/applicants/${job.id}`);
   };
 
+  const postedDate = job.created_at || job.postedDate;
+  const applicantsCount = job.applicants_count ?? job.total_applications ?? job.applicants ?? 0;
+
   return (
     <div className="card group cursor-pointer" onClick={handleViewDetails}>
       <div className="flex justify-between items-start mb-4">
@@ -39,11 +42,11 @@ const JobCard = ({ job, showApplicants = false }) => {
           <Briefcase size={16} className="mr-1.5" />
           <span className="text-sm">{job.type}</span>
         </div>
-        {job.postedDate && (
+        {postedDate && (
           <div className="flex items-center text-gray-600">
             <Calendar size={16} className="mr-1.5" />
             <span className="text-sm">
-              Posted {new Date(job.postedDate).toLocaleDateString()}
+              Posted {new Date(postedDate).toLocaleDateString()}
             </span>
           </div>
         )}
@@ -59,7 +62,7 @@ const JobCard = ({ job, showApplicants = false }) => {
         {showApplicants ? (
           <>
             <span className="text-sm text-gray-600">
-              {job.applicants} applicant{job.applicants !== 1 ? 's' : ''}
+              {applicantsCount} applicant{applicantsCount !== 1 ? 's' : ''}
             </span>
             <button
               onClick={(e) => {
@@ -73,13 +76,15 @@ const JobCard = ({ job, showApplicants = false }) => {
           </>
         ) : (
           <>
-            <span className="text-xs text-gray-500">
-              {new Date(job.postedDate).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric'
-              })}
-            </span>
+            {postedDate && (
+              <span className="text-xs text-gray-500">
+                {new Date(postedDate).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  year: 'numeric'
+                })}
+              </span>
+            )}
             <button
               onClick={(e) => {
                 e.stopPropagation();

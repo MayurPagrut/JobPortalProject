@@ -1,28 +1,50 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, CheckCircle } from 'lucide-react';
+import { Briefcase, CheckCircle, Loader2 } from 'lucide-react';
+import { jobsAPI } from '../../utils/api';
 
 const PostJob = () => {
   const navigate = useNavigate();
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
   const [formData, setFormData] = useState({
     company: '',
     title: '',
     description: '',
     location: '',
     type: 'Full-time',
-    salary: ''
+    salary: '',
+    requirements: '',
+    skills_required: '',
   });
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // TODO: API call to post job
-    // fetch('/api/jobs', { method: 'POST', body: JSON.stringify(formData) });
-    setSubmitted(true);
+    setError(null);
+    setSubmitting(true);
+    try {
+      const payload = {
+        ...formData,
+        requirements: formData.requirements
+          ? formData.requirements.split('\n').map(r => r.trim()).filter(Boolean)
+          : [],
+        skills_required: formData.skills_required
+          ? formData.skills_required.split(',').map(s => s.trim()).filter(Boolean)
+          : [],
+      };
+      await jobsAPI.create(payload);
+      setSubmitted(true);
+    } catch (err) {
+      console.error('Error posting job:', err);
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
@@ -36,7 +58,7 @@ const PostJob = () => {
           <p className="text-gray-600 mb-6">Your job posting for <strong>{formData.title}</strong> is now live.</p>
           <div className="flex gap-3">
             <button onClick={() => navigate('/recruiter/dashboard')} className="flex-1 btn-primary">View Dashboard</button>
-            <button onClick={() => setSubmitted(false)} className="flex-1 btn-outline">Post Another</button>
+            <button onClick={() => { setSubmitted(false); setFormData({ company: '', title: '', description: '', location: '', type: 'Full-time', salary: '', requirements: '', skills_required: '' }); }} className="flex-1 btn-outline">Post Another</button>
           </div>
         </div>
       </div>
@@ -56,6 +78,10 @@ const PostJob = () => {
               <p className="text-gray-600">Fill in the details to create a job posting</p>
             </div>
           </div>
+
+          {error && (
+            <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl mb-6">{error}</div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -95,8 +121,20 @@ const PostJob = () => {
               <input type="text" name="salary" value={formData.salary} onChange={handleChange} className="input-field" placeholder="$80k - $120k" />
             </div>
 
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Requirements (one per line)</label>
+              <textarea name="requirements" rows="4" value={formData.requirements} onChange={handleChange} className="input-field resize-none" placeholder="3+ years experience in React&#10;Strong knowledge of TypeScript&#10;Experience with REST APIs"></textarea>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Skills Required (comma separated)</label>
+              <input type="text" name="skills_required" value={formData.skills_required} onChange={handleChange} className="input-field" placeholder="React, Node.js, PostgreSQL, TypeScript" />
+            </div>
+
             <div className="flex gap-4 pt-4">
-              <button type="submit" className="flex-1 btn-primary py-3">Publish Job</button>
+              <button type="submit" disabled={submitting} className="flex-1 btn-primary py-3 flex items-center justify-center gap-2">
+                {submitting ? <><Loader2 className="animate-spin" size={20} /> Publishing...</> : 'Publish Job'}
+              </button>
               <button type="button" onClick={() => navigate('/recruiter/dashboard')} className="flex-1 btn-outline py-3">Cancel</button>
             </div>
           </form>

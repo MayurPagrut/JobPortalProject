@@ -1,20 +1,55 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Users } from 'lucide-react';
+import { ArrowLeft, Users, Loader2 } from 'lucide-react';
 import ApplicantCard from '../../components/ApplicantCard';
-import { mockJobs, mockApplicants } from '../../utils/mockData';
+import { applicationsAPI, jobsAPI } from '../../utils/api';
 
 const ApplicantsList = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const job = mockJobs.find(j => j.id === parseInt(id));
-  const [applicants, setApplicants] = useState(mockApplicants);
+  const [job, setJob] = useState(null);
+  const [applicants, setApplicants] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  const handleStatusChange = (applicantId, newStatus) => {
-    // TODO: API call to update applicant status
-    // fetch(`/api/applicants/${applicantId}/status`, { method: 'PATCH', body: JSON.stringify({ status: newStatus }) });
-    setApplicants(applicants.map(app => app.id === applicantId ? { ...app, status: newStatus } : app));
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        const [jobData, appsData] = await Promise.all([
+          jobsAPI.getById(id),
+          applicationsAPI.getJobApplications(id, { limit: 100 }),
+        ]);
+        setJob(jobData);
+        setApplicants(appsData.applications || []);
+      } catch (err) {
+        console.error('Error fetching applicants:', err);
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, [id]);
+
+  const handleStatusChange = async (applicantId, newStatus) => {
+    try {
+      await applicationsAPI.updateStatus(applicantId, { status: newStatus });
+      setApplicants(applicants.map(app =>
+        app.id === applicantId ? { ...app, status: newStatus } : app
+      ));
+    } catch (err) {
+      console.error('Error updating status:', err);
+      alert(err.message);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="text-primary-600 animate-spin" size={48} />
+      </div>
+    );
+  }
 
   if (!job) {
     return (
@@ -42,6 +77,10 @@ const ApplicantsList = () => {
           <h1 className="text-3xl font-bold text-gray-900 mb-2">{job.title}</h1>
           <p className="text-gray-600">{job.company} · {job.location}</p>
         </div>
+
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl mb-6">{error}</div>
+        )}
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6">

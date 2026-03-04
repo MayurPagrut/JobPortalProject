@@ -9,6 +9,8 @@ const StatusBadge = ({ status }) => {
         return 'bg-green-100 text-green-700';
       case 'rejected':
         return 'bg-red-100 text-red-700';
+      case 'accepted':
+        return 'bg-emerald-100 text-emerald-700';
       case 'interviewed':
         return 'bg-purple-100 text-purple-700';
       case 'offered':

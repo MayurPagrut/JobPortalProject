@@ -1,28 +1,75 @@
 import "./config/env.js";
 import express from "express";
-import authRoutes from "./routes/authRoutes.js";
-import authMiddleware from "./middleware/authMiddleware.js";
 import cors from "cors";
-const app=express();
+import path from "path";
+import { fileURLToPath } from 'url';
+import authRoutes from "./routes/authRoutes.js";
+import jobRoutes from "./routes/jobRoutes.js";
+import applicationRoutes from "./routes/applicationRoutes.js";
+import userRoutes from "./routes/userRoutes.js";
+import uploadRoutes from "./routes/uploadRoutes.js";
+import testRoutes from "./routes/testRoutes.js";
+import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+
+// CORS configuration
 app.use(cors({
-  origin: "http://localhost:5173",
+  origin: process.env.CLIENT_URL || "http://localhost:5173",
   credentials: true
 }));
 
+// Body parser middleware
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Serve static files (uploaded files)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// API Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/jobs", jobRoutes);
+app.use("/api/applications", applicationRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/upload", uploadRoutes);
+app.use("/api/test", testRoutes);
 
-app.get("/",(req,res)=>{
-    res.send("server is ready");
+// Health check
+app.get("/", (req, res) => {
+  res.json({ 
+    message: "Job Portal API is running",
+    version: "1.0.0",
+    endpoints: {
+      auth: "/api/auth",
+      jobs: "/api/jobs",
+      applications: "/api/applications",
+      users: "/api/users",
+      upload: "/api/upload"
+    }
+  });
 });
 
-app.get("/api/protected", authMiddleware, (req, res) => {
-  res.json({ message: "JWT works", user: req.user });
+app.get("/api/health", (req, res) => {
+  res.json({ status: "OK", timestamp: new Date().toISOString() });
 });
 
+// Error handling middleware
+app.use(notFound);
+app.use(errorHandler);
 
-
-const port=process.env.PORT || 3000;
-app.listen(port,()=>{
-    console.log(`server is running at http://localhost:${port}`);
+const port = process.env.PORT || 3000;
+app.listen(port, () => {
+  console.log(`
+╔════════════════════════════════════════╗
+║   Job Portal Backend Server Started   ║
+╠════════════════════════════════════════╣
+║  Port: ${port}                        ║
+║  Environment: ${process.env.NODE_ENV || 'development'}          ║
+║  Database: PostgreSQL                  ║
+╚════════════════════════════════════════╝
+  `);
+  console.log(`Server running at http://localhost:${port}`);
 });
