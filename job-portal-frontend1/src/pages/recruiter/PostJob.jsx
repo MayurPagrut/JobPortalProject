@@ -1,47 +1,45 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, CheckCircle, Loader2 } from 'lucide-react';
+import { Briefcase, CheckCircle, Loader2, FileText } from 'lucide-react';
 import { jobsAPI } from '../../utils/api';
+import { useToast } from '../../components/Toast';
 
 const PostJob = () => {
   const navigate = useNavigate();
+  const showToast = useToast();
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState(null);
   const [formData, setFormData] = useState({
-    company: '',
-    title: '',
-    description: '',
-    location: '',
-    type: 'Full-time',
-    salary: '',
-    requirements: '',
-    skills_required: '',
+    company: '', title: '', description: '', location: '',
+    type: 'Full-time', salary: '', requirements: '', skills_required: '',
+    experience_level: 'Mid Level', category: '',
+    salary_min: '', salary_max: '', expires_after: '30', is_featured: false,
   });
 
   const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value, type, checked } = e.target;
+    setFormData({ ...formData, [name]: type === 'checkbox' ? checked : value });
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError(null);
+  const handleSubmit = async (e, asDraft = false) => {
+    e && e.preventDefault();
     setSubmitting(true);
     try {
       const payload = {
         ...formData,
+        status: asDraft ? 'draft' : 'active',
         requirements: formData.requirements
-          ? formData.requirements.split('\n').map(r => r.trim()).filter(Boolean)
+          ? formData.requirements.split('\n').map((r) => r.trim()).filter(Boolean)
           : [],
         skills_required: formData.skills_required
-          ? formData.skills_required.split(',').map(s => s.trim()).filter(Boolean)
+          ? formData.skills_required.split(',').map((s) => s.trim()).filter(Boolean)
           : [],
       };
       await jobsAPI.create(payload);
       setSubmitted(true);
+      showToast(asDraft ? 'Job saved as draft!' : 'Job posted successfully!', 'success');
     } catch (err) {
-      console.error('Error posting job:', err);
-      setError(err.message);
+      showToast(err.message, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -57,8 +55,8 @@ const PostJob = () => {
           <h2 className="text-2xl font-bold text-gray-900 mb-2">Job Posted Successfully!</h2>
           <p className="text-gray-600 mb-6">Your job posting for <strong>{formData.title}</strong> is now live.</p>
           <div className="flex gap-3">
-            <button onClick={() => navigate('/recruiter/dashboard')} className="flex-1 btn-primary">View Dashboard</button>
-            <button onClick={() => { setSubmitted(false); setFormData({ company: '', title: '', description: '', location: '', type: 'Full-time', salary: '', requirements: '', skills_required: '' }); }} className="flex-1 btn-outline">Post Another</button>
+            <button onClick={() => navigate('/recruiter/my-jobs')} className="flex-1 btn-primary">View My Jobs</button>
+            <button onClick={() => { setSubmitted(false); setFormData({ company: '', title: '', description: '', location: '', type: 'Full-time', salary: '', requirements: '', skills_required: '', experience_level: 'Mid Level', category: '', salary_min: '', salary_max: '', expires_after: '30', is_featured: false }); }} className="flex-1 btn-outline">Post Another</button>
           </div>
         </div>
       </div>
@@ -78,10 +76,6 @@ const PostJob = () => {
               <p className="text-gray-600">Fill in the details to create a job posting</p>
             </div>
           </div>
-
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl mb-6">{error}</div>
-          )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -106,36 +100,62 @@ const PostJob = () => {
                 <input type="text" name="location" value={formData.location} onChange={handleChange} required className="input-field" placeholder="San Francisco, CA" />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Job Type <span className="text-red-500">*</span></label>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Job Type</label>
                 <select name="type" value={formData.type} onChange={handleChange} className="input-field">
-                  <option value="Full-time">Full-time</option>
-                  <option value="Part-time">Part-time</option>
-                  <option value="Contract">Contract</option>
-                  <option value="Internship">Internship</option>
+                  {['Full-time', 'Part-time', 'Contract', 'Remote', 'Internship'].map((t) => <option key={t}>{t}</option>)}
                 </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Experience Level</label>
+                <select name="experience_level" value={formData.experience_level} onChange={handleChange} className="input-field">
+                  {['Entry Level', 'Mid Level', 'Senior Level', 'Director', 'Executive'].map((e) => <option key={e}>{e}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Category</label>
+                <input type="text" name="category" value={formData.category} onChange={handleChange} className="input-field" placeholder="e.g. Technology" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Min Salary ($)</label>
+                <input type="number" name="salary_min" value={formData.salary_min} onChange={handleChange} className="input-field" placeholder="50000" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Max Salary ($)</label>
+                <input type="number" name="salary_max" value={formData.salary_max} onChange={handleChange} className="input-field" placeholder="80000" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Expires After</label>
+                <select name="expires_after" value={formData.expires_after} onChange={handleChange} className="input-field">
+                  <option value="7">7 days</option>
+                  <option value="14">14 days</option>
+                  <option value="30">30 days</option>
+                  <option value="60">60 days</option>
+                </select>
+              </div>
+              <div className="flex items-center gap-3 pt-6">
+                <input type="checkbox" id="is_featured" name="is_featured" checked={formData.is_featured} onChange={handleChange} className="w-4 h-4 accent-primary-600" />
+                <label htmlFor="is_featured" className="text-sm font-medium text-gray-700">Featured listing</label>
               </div>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Salary Range</label>
-              <input type="text" name="salary" value={formData.salary} onChange={handleChange} className="input-field" placeholder="$80k - $120k" />
+              <label className="block text-sm font-medium text-gray-700 mb-2">Requirements <span className="text-gray-400 font-normal">(one per line)</span></label>
+              <textarea name="requirements" rows="4" value={formData.requirements} onChange={handleChange} className="input-field resize-none" placeholder="3+ years experience in React&#10;Strong knowledge of TypeScript"></textarea>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Requirements (one per line)</label>
-              <textarea name="requirements" rows="4" value={formData.requirements} onChange={handleChange} className="input-field resize-none" placeholder="3+ years experience in React&#10;Strong knowledge of TypeScript&#10;Experience with REST APIs"></textarea>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">Skills Required (comma separated)</label>
-              <input type="text" name="skills_required" value={formData.skills_required} onChange={handleChange} className="input-field" placeholder="React, Node.js, PostgreSQL, TypeScript" />
+              <label className="block text-sm font-medium text-gray-700 mb-2">Skills Required <span className="text-gray-400 font-normal">(comma separated)</span></label>
+              <input type="text" name="skills_required" value={formData.skills_required} onChange={handleChange} className="input-field" placeholder="React, Node.js, PostgreSQL" />
             </div>
 
             <div className="flex gap-4 pt-4">
               <button type="submit" disabled={submitting} className="flex-1 btn-primary py-3 flex items-center justify-center gap-2">
-                {submitting ? <><Loader2 className="animate-spin" size={20} /> Publishing...</> : 'Publish Job'}
+                {submitting ? <><Loader2 className="animate-spin" size={20} />Publishing...</> : 'Publish Job'}
               </button>
-              <button type="button" onClick={() => navigate('/recruiter/dashboard')} className="flex-1 btn-outline py-3">Cancel</button>
+              <button type="button" disabled={submitting} onClick={() => handleSubmit(null, true)} className="flex items-center gap-2 px-6 py-3 border border-gray-300 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors">
+                <FileText size={18} />Save Draft
+              </button>
+              <button type="button" onClick={() => navigate('/recruiter/dashboard')} className="px-6 py-3 btn-outline">Cancel</button>
             </div>
           </form>
         </div>

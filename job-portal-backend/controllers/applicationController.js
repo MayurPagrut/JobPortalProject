@@ -1,4 +1,6 @@
 import pool from "../db/index.js";
+import { notifyApplicationReceived, notifyStatusChanged } from "../utils/notificationService.js";
+import { sendApplicationReceivedEmail, sendStatusChangedEmail } from "../utils/emailService.js";
 
 // Apply for a job
 export const applyForJob = async (req, res) => {
@@ -69,6 +71,21 @@ export const applyForJob = async (req, res) => {
       message: 'Application submitted successfully',
       application: result.rows[0]
     });
+
+    // Notify recruiter (non-blocking)
+    try {
+      const recruiterResult = await pool.query(
+        'SELECT u.id, u.name, u.email FROM jobs j JOIN users u ON j.recruiter_id = u.id WHERE j.id = $1',
+        [job_id]
+      );
+      if (recruiterResult.rows.length > 0) {
+        const recruiter = recruiterResult.rows[0];
+        notifyApplicationReceived(recruiter.id, user.name, jobResult.rows[0].title, job_id, result.rows[0].id);
+        sendApplicationReceivedEmail(recruiter.email, recruiter.name, user.name, jobResult.rows[0].title);
+      }
+    } catch (e) {
+      console.error('Notification error:', e.message);
+    }
   } catch (error) {
     console.error('Error applying for job:', error);
     if (error.code === '23505') { // Unique constraint violation
@@ -268,8 +285,8 @@ export const updateApplicationStatus = async (req, res) => {
     const { id } = req.params;
     const { status, notes } = req.body;
 
-    // Validate status
-    const validStatuses = ['Applied', 'Shortlisted', 'Rejected', 'Accepted'];
+    // Validate status — extended for kanban pipeline
+    const validStatuses = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected', 'Shortlisted', 'Accepted'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({ message: 'Invalid status' });
     }
@@ -303,6 +320,21 @@ export const updateApplicationStatus = async (req, res) => {
       message: 'Application status updated successfully',
       application: result.rows[0]
     });
+
+    // Notify applicant (non-blocking)
+    try {
+      const applicantResult = await pool.query(
+        'SELECT u.id, u.name, u.email, j.title, j.company FROM applications a JOIN users u ON a.applicant_id = u.id JOIN jobs j ON a.job_id = j.id WHERE a.id = $1',
+        [id]
+      );
+      if (applicantResult.rows.length > 0) {
+        const { id: applicantId, name, email, title, company } = applicantResult.rows[0];
+        notifyStatusChanged(applicantId, status, title, appCheck.rows[0].job_id);
+        sendStatusChangedEmail(email, name, status, title, company);
+      }
+    } catch (e) {
+      console.error('Notification error:', e.message);
+    }
   } catch (error) {
     console.error('Error updating application:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
@@ -340,6 +372,64 @@ export const withdrawApplication = async (req, res) => {
   }
 };
 
+// Bulk update application status (recruiter only)
+export const bulkUpdateStatus = async (req, res) => {
+  try {
+    const { applicationIds, status } = req.body;
+    const validStatuses = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected', 'Shortlisted', 'Accepted'];
+
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({ message: 'Invalid status' });
+    }
+    if (!Array.isArray(applicationIds) || applicationIds.length === 0) {
+      return res.status(400).json({ message: 'applicationIds must be a non-empty array' });
+    }
+
+    // Verify recruiter owns the jobs
+    const appCheck = await pool.query(
+      `SELECT DISTINCT j.recruiter_id FROM applications a JOIN jobs j ON a.job_id = j.id WHERE a.id = ANY($1::int[])`,
+      [applicationIds]
+    );
+    const unauthorized = appCheck.rows.some(r => r.recruiter_id !== req.user.id);
+    if (unauthorized) return res.status(403).json({ message: 'Not authorized to update some of these applications' });
+
+    await pool.query(
+      `UPDATE applications SET status = $1 WHERE id = ANY($2::int[])`,
+      [status, applicationIds]
+    );
+
+    res.json({ success: true, updated: applicationIds.length });
+  } catch (error) {
+    console.error('Error bulk updating status:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
+// Add/update notes on an application (recruiter only)
+export const addNote = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { notes } = req.body;
+
+    const appCheck = await pool.query(
+      `SELECT a.*, j.recruiter_id FROM applications a JOIN jobs j ON a.job_id = j.id WHERE a.id = $1`,
+      [id]
+    );
+    if (appCheck.rows.length === 0) return res.status(404).json({ message: 'Application not found' });
+    if (appCheck.rows[0].recruiter_id !== req.user.id) return res.status(403).json({ message: 'Not authorized' });
+
+    const result = await pool.query(
+      `UPDATE applications SET notes = $1 WHERE id = $2 RETURNING *`,
+      [notes, id]
+    );
+
+    res.json({ application: result.rows[0] });
+  } catch (error) {
+    console.error('Error adding note:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+};
+
 // Get application statistics (job seeker)
 export const getApplicationStats = async (req, res) => {
   try {
@@ -369,17 +459,32 @@ export const getApplicationStats = async (req, res) => {
       [req.user.id]
     );
 
+    // This week + this month counts
+    const thisWeekResult = await pool.query(
+      `SELECT COUNT(*) as count FROM applications WHERE applicant_id = $1 AND created_at >= NOW() - INTERVAL '7 days'`,
+      [req.user.id]
+    );
+    const thisMonthResult = await pool.query(
+      `SELECT COUNT(*) as count FROM applications WHERE applicant_id = $1 AND created_at >= date_trunc('month', NOW())`,
+      [req.user.id]
+    );
+
+    const byStatus = statusResult.rows.reduce((acc, row) => {
+      acc[row.status] = parseInt(row.count);
+      return acc;
+    }, { Applied: 0, Shortlisted: 0, Rejected: 0, Accepted: 0, Screening: 0, Interview: 0, Offer: 0, Hired: 0 });
+
     const stats = {
       total: parseInt(totalResult.rows[0].total) || 0,
-      byStatus: statusResult.rows.reduce((acc, row) => {
-        acc[row.status] = parseInt(row.count);
-        return acc;
-      }, {
-        Applied: 0,
-        Shortlisted: 0,
-        Rejected: 0,
-        Accepted: 0
-      }),
+      applied: byStatus.Applied || 0,
+      shortlisted: byStatus.Shortlisted || 0,
+      rejected: byStatus.Rejected || 0,
+      accepted: byStatus.Accepted || 0,
+      interviewCount: byStatus.Interview || 0,
+      byStatus,
+      thisWeek: parseInt(thisWeekResult.rows[0].count) || 0,
+      thisMonth: parseInt(thisMonthResult.rows[0].count) || 0,
+      profileViews: 0,
       recentApplications: recentResult.rows
     };
 

@@ -49,11 +49,14 @@ export const jobsAPI = {
   update: (id, jobData) =>
     request(`/jobs/${id}`, { method: 'PUT', body: JSON.stringify(jobData) }),
   delete: (id) => request(`/jobs/${id}`, { method: 'DELETE' }),
+  close: (id) => request(`/jobs/${id}/close`, { method: 'PUT' }),
   getRecruiterJobs: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return request(`/jobs/recruiter/my-jobs${query ? `?${query}` : ''}`);
   },
   getRecruiterStats: () => request('/jobs/recruiter/stats'),
+  getRecentApplications: () => request('/jobs/recruiter/recent-applications'),
+  getRecommended: () => request('/jobs/recommended'),
 };
 
 // ── Applications ──
@@ -72,7 +75,11 @@ export const applicationsAPI = {
   updateStatus: (id, statusData) =>
     request(`/applications/${id}/status`, { method: 'PUT', body: JSON.stringify(statusData) }),
   withdraw: (id) => request(`/applications/${id}`, { method: 'DELETE' }),
-  getStats: () => request('/applications/stats'),
+  getStats: () => request('/applications/stats/me'),
+  bulkUpdateStatus: (data) =>
+    request('/applications/bulk-status', { method: 'PUT', body: JSON.stringify(data) }),
+  addNote: (id, notes) =>
+    request(`/applications/${id}/notes`, { method: 'PUT', body: JSON.stringify({ notes }) }),
 };
 
 // ── Users ──
@@ -98,4 +105,51 @@ export const uploadAPI = {
     if (!res.ok) throw new Error(data.message || 'Upload failed');
     return data;
   },
+};
+
+// ── Saved Jobs ──
+export const savedJobsAPI = {
+  save: (jobId) => request(`/saved-jobs/${jobId}`, { method: 'POST' }),
+  unsave: (jobId) => request(`/saved-jobs/${jobId}`, { method: 'DELETE' }),
+  getAll: () => request('/saved-jobs'),
+  check: (jobId) => request(`/saved-jobs/check/${jobId}`),
+};
+
+// ── Messaging ──
+export const messagingAPI = {
+  getConversations: () => request('/conversations'),
+  getOrCreate: (data) =>
+    request('/conversations', { method: 'POST', body: JSON.stringify(data) }),
+  getMessages: (convId) => request(`/conversations/${convId}/messages`),
+  sendMessage: (convId, content) =>
+    request(`/conversations/${convId}/messages`, { method: 'POST', body: JSON.stringify({ content }) }),
+  getUnreadCount: () => request('/messages/unread-count'),
+};
+
+// ── Notifications ──
+export const notificationsAPI = {
+  getAll: () => request('/notifications'),
+  markRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
+  markAllRead: () => request('/notifications/read-all', { method: 'PUT' }),
+  getUnreadCount: () => request('/notifications/unread-count'),
+};
+
+// ── Job Alerts ──
+export const jobAlertsAPI = {
+  getAll: () => request('/job-alerts'),
+  create: (data) => request('/job-alerts', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) => request(`/job-alerts/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id) => request(`/job-alerts/${id}`, { method: 'DELETE' }),
+};
+
+// ── Companies ──
+export const companyAPI = {
+  getAll: (params = {}) => {
+    const q = new URLSearchParams(params).toString();
+    return request(`/companies${q ? `?${q}` : ''}`);
+  },
+  getPublic: (name) => request(`/companies/${encodeURIComponent(name)}`),
+  getMyProfile: () => request('/companies/recruiter/me'),
+  saveProfile: (data) =>
+    request('/companies/recruiter/me', { method: 'POST', body: JSON.stringify(data) }),
 };

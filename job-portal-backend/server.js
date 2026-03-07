@@ -9,7 +9,13 @@ import applicationRoutes from "./routes/applicationRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import testRoutes from "./routes/testRoutes.js";
+import savedJobsRoutes from "./routes/savedJobsRoutes.js";
+import messagingRoutes from "./routes/messagingRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import jobAlertRoutes from "./routes/jobAlertRoutes.js";
+import companyRoutes from "./routes/companyRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
+import { markExpiredJobs } from "./controllers/jobController.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,6 +42,14 @@ app.use("/api/applications", applicationRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/test", testRoutes);
+app.use("/api/saved-jobs", savedJobsRoutes);
+app.use("/api", messagingRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/job-alerts", jobAlertRoutes);
+app.use("/api/companies", companyRoutes);
+
+// Run expired jobs cleanup on startup
+markExpiredJobs().catch(console.error);
 
 // Health check
 app.get("/", (req, res) => {

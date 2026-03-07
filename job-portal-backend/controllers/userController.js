@@ -7,7 +7,7 @@ export const getProfile = async (req, res) => {
     const result = await pool.query(
       `SELECT 
         id, name, email, role, phone, location, bio, 
-        skills, experience, education, profile_image, 
+        skills, experience, education, profile_image, resume_url,
         created_at
       FROM users 
       WHERE id = $1`,
@@ -29,15 +29,15 @@ export const getProfile = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const {
-      name,
-      phone,
-      location,
-      bio,
-      skills,
-      experience,
-      education,
-      profile_image
+      name, phone, location, bio, skills,
+      experience, education, profile_image, resume_url,
     } = req.body;
+
+    // Ensure skills is stored as array
+    let skillsValue = skills;
+    if (typeof skills === 'string') {
+      skillsValue = skills.split(',').map(s => s.trim()).filter(Boolean);
+    }
 
     const result = await pool.query(
       `UPDATE users SET
@@ -45,32 +45,23 @@ export const updateProfile = async (req, res) => {
         phone = COALESCE($2, phone),
         location = COALESCE($3, location),
         bio = COALESCE($4, bio),
-        skills = COALESCE($5, skills),
+        skills = COALESCE($5::text[], skills),
         experience = COALESCE($6, experience),
         education = COALESCE($7, education),
-        profile_image = COALESCE($8, profile_image)
-      WHERE id = $9
+        profile_image = COALESCE($8, profile_image),
+        resume_url = COALESCE($9, resume_url)
+      WHERE id = $10
       RETURNING 
         id, name, email, role, phone, location, bio, 
-        skills, experience, education, profile_image, 
-        created_at`,
+        skills, experience, education, profile_image, resume_url, created_at`,
       [
-        name,
-        phone,
-        location,
-        bio,
-        skills,
-        experience,
-        education,
-        profile_image,
-        req.user.id
+        name, phone, location, bio,
+        skillsValue, experience, education, profile_image, resume_url,
+        req.user.id,
       ]
     );
 
-    res.json({
-      message: 'Profile updated successfully',
-      user: result.rows[0]
-    });
+    res.json({ message: 'Profile updated successfully', user: result.rows[0] });
   } catch (error) {
     console.error('Error updating profile:', error);
     res.status(500).json({ message: 'Server error', error: error.message });

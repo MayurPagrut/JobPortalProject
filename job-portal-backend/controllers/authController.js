@@ -1,6 +1,7 @@
 import pool from "../db/index.js";
 import bcrypt from "bcryptjs";
 import generateToken from "../utils/generateToken.js";
+import { sendWelcomeEmail } from "../utils/emailService.js";
 
 export const register = async (req, res) => {
   try {
@@ -26,6 +27,9 @@ export const register = async (req, res) => {
 
     const user = result.rows[0];
     const token = generateToken(user);
+
+    // Send welcome email (non-blocking)
+    sendWelcomeEmail(user.email, user.name, user.role).catch(console.error);
 
     res.status(201).json({ user, token });
   } catch (error) {

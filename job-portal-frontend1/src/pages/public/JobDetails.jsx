@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { MapPin, Briefcase, DollarSign, Calendar, Building2, ArrowLeft, Loader2 } from 'lucide-react';
-import { jobsAPI } from '../../utils/api';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { MapPin, Briefcase, DollarSign, Calendar, Building2, ArrowLeft, Loader2, Bookmark, MessageCircle } from 'lucide-react';
+import { jobsAPI, savedJobsAPI, messagingAPI } from '../../utils/api';
 import { useAuth } from '../../context/AuthContext';
 
 const JobDetails = () => {
@@ -11,12 +11,15 @@ const JobDetails = () => {
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isSaved, setIsSaved] = useState(false);
+  const [savingJob, setSavingJob] = useState(false);
+  const [messagingLoading, setMessagingLoading] = useState(false);
 
   useEffect(() => {
     const fetchJob = async () => {
       try {
         const data = await jobsAPI.getById(id);
-        setJob(data);
+        setJob(data.job || data);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -25,6 +28,35 @@ const JobDetails = () => {
     };
     fetchJob();
   }, [id]);
+
+  useEffect(() => {
+    if (user?.role === 'jobseeker') {
+      savedJobsAPI.check(id).then(data => setIsSaved(data.isSaved)).catch(() => {});
+    }
+  }, [id, user]);
+
+  const handleSaveToggle = async () => {
+    if (!user || user.role !== 'jobseeker') return;
+    setSavingJob(true);
+    try {
+      if (isSaved) { await savedJobsAPI.unsave(id); setIsSaved(false); }
+      else { await savedJobsAPI.save(id); setIsSaved(true); }
+    } catch (err) { console.error(err); }
+    finally { setSavingJob(false); }
+  };
+
+  const handleMessageRecruiter = async () => {
+    if (!user || user.role !== 'jobseeker' || !job?.recruiter_id) return;
+    setMessagingLoading(true);
+    try {
+      const conv = await messagingAPI.getOrCreate({ job_id: job.id, other_user_id: job.recruiter_id || job.recruiter_user_id });
+      navigate('/messages', { state: { conversationId: conv.conversation?.id } });
+    } catch (err) {
+      navigate('/messages');
+    } finally {
+      setMessagingLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -76,7 +108,12 @@ const JobDetails = () => {
                 </div>
                 <div>
                   <h1 className="text-3xl font-bold text-gray-900">{job.title}</h1>
-                  <p className="text-xl text-gray-600 mt-1">{job.company}</p>
+                  <Link
+                    to={`/companies/${encodeURIComponent(job.company_name || job.company)}`}
+                    className="text-xl text-gray-600 mt-1 hover:text-primary-600 transition-colors"
+                  >
+                    {job.company_name || job.company}
+                  </Link>
                 </div>
               </div>
 
@@ -102,11 +139,25 @@ const JobDetails = () => {
               </div>
             </div>
 
-            {user?.role === 'jobseeker' && (
-              <button onClick={handleApply} className="btn-primary whitespace-nowrap px-8 py-3">
-                Apply Now
-              </button>
-            )}
+            <div className="flex flex-col gap-3 items-stretch md:items-end">
+              {user?.role === 'jobseeker' && (
+                <>
+                  <button onClick={handleApply} className="btn-primary whitespace-nowrap px-8 py-3">Apply Now</button>
+                  <div className="flex gap-2">
+                    <button onClick={handleSaveToggle} disabled={savingJob}
+                      className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-xl text-sm hover:bg-gray-50 transition-colors">
+                      {isSaved ? <Bookmark size={16} className="text-primary-600 fill-primary-600" /> : <Bookmark size={16} />}
+                      {isSaved ? 'Saved' : 'Save Job'}
+                    </button>
+                    <button onClick={handleMessageRecruiter} disabled={messagingLoading}
+                      className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-xl text-sm hover:bg-gray-50 transition-colors">
+                      {messagingLoading ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />}
+                      Message
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
